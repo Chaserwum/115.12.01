@@ -2,12 +2,17 @@ import * as THREE from 'three';
 
 // ==========================================
 // 1. 調色盤：顏色少、整體統一
+//    【課堂練習 1：換顏色】改這裡的 orange，全鎮重點色與 HUD 會一起變
 // ==========================================
 const C = {
-  water: 0x8fd3e0,        // 水面
-  orange: 0xe8743b,       // 重點色：巴士、屋頂、標記
+  water: 0x8fd3e0,        // 水面（白天）
+  waterNight: 0x1b3352,   // 水面（夜晚）
+  skyNight: 0x132238,     // 天空（夜晚）
+  orange: 0xf05d43,       // 重點色（原 0xe8743b，已換成珊瑚橘紅）：巴士、屋頂、市場棚、標記
   yellow: 0xf2c230,       // 欄杆、安全帽、警示黃
-  green: 0x5fb878,        // 已集章綠色
+  red: 0xd93b3b,          // 紅色安全帽、郵筒
+  green: 0x5fb878,        // 已集章綠色、垃圾桶
+  gold: 0xffd54f,         // 收集物金幣
   leaves: [0x9cc77a, 0x86b86a, 0xb3d68f], // 三種樹葉綠
   concrete: 0xc9c5bc,     // 平台側邊灰
   tile: 0xe6e0d4,         // 地磚灰米色
@@ -16,11 +21,15 @@ const C = {
   deck: 0xc79e72,         // 水岸木棧道
   bridge: 0x5c636b,       // 橋面深灰
   dark: 0x33373d,         // 輪胎、椅腳、警示黑
-  white: 0xfaf8f5,        // 牆面、反光條
+  white: 0xfaf8f5,        // 牆面、白衣、反光條
   skin: 0xf5cfb3,         // 公仔膚色
-  wood: 0xb07d52,         // 長椅、樹幹木頭色
+  wood: 0xb07d52,         // 長椅、樹幹、市場攤木頭色
   window: 0xaad8e6,       // 窗戶淡藍
 };
+
+function hexStr(num) {
+  return '#' + num.toString(16).padStart(6, '0');
+}
 
 // ==========================================
 // 2. 場景、正交攝影機、燈光與陰影
@@ -51,21 +60,27 @@ renderer.domElement.classList.add('three-canvas');
 document.body.appendChild(renderer.domElement);
 
 // 天空光：整體亮度
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9fbfa0, 1.5));
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x9fbfa0, 1.5);
+scene.add(hemiLight);
 
 // 太陽光：產生影子（位置會跟著玩家移動）
 const sun = new THREE.DirectionalLight(0xfff2dd, 1.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -32;
-sun.shadow.camera.right = 32;
-sun.shadow.camera.top = 32;
-sun.shadow.camera.bottom = -32;
+sun.shadow.camera.left = -36;
+sun.shadow.camera.right = 36;
+sun.shadow.camera.top = 36;
+sun.shadow.camera.bottom = -36;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 120;
+sun.shadow.camera.far = 130;
 sun.shadow.bias = -0.0008;
 scene.add(sun);
 scene.add(sun.target);
+
+// 路燈發光頭陣列（供晚上模式切換發光）
+const lampHeads = [];
+const lampLights = [];
+let isNight = false;
 
 // ==========================================
 // 3. 基本形狀工具與程序化貼圖
@@ -207,8 +222,8 @@ function makeHazardTexture(length) {
 // 4. 碰撞區域清單
 // ==========================================
 const walkRects = [];    // 平台、橋的範圍（一定要站在裡面）
-const blockRects = [];   // 巴士、校舍、長椅等（不能進去）
-const blockCircles = []; // 樹、燈柱等（不能靠太近）
+const blockRects = [];   // 巴士、校舍、長椅、市場攤位等（不能進去）
+const blockCircles = []; // 樹、燈柱、垃圾桶、郵筒等（不能靠太近）
 
 function addWalkRect(x, z, w, d) {
   walkRects.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
@@ -225,20 +240,24 @@ function addBlockCircle(x, z, r) {
 // ==========================================
 // 5. 水面與浮水平台、橋
 // ==========================================
-const waterMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(240, 240),
-  new THREE.MeshStandardMaterial({ color: C.water, roughness: 0.75, metalness: 0.05 })
-);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: C.water,
+  roughness: 0.75,
+  metalness: 0.05,
+});
+const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), waterMat);
 waterMesh.rotation.x = -Math.PI / 2;
 waterMesh.position.y = -0.85;
 waterMesh.receiveShadow = true;
 scene.add(waterMesh);
 
+// 【課堂練習 4：新平台】新增「06 市場」平台與集章點
 const platforms = [
   { no: '03', name: '交通', x: 0,   z: 0,   w: 16, d: 14, top: 'tile',  stampX: -3.5,  stampZ: 4.2 },
   { no: '08', name: '公園', x: -21, z: 1,   w: 14, d: 14, top: 'grass', stampX: -20.5, stampZ: 1.0 },
   { no: '05', name: '學校', x: 1,   z: -19, w: 16, d: 10, top: 'sand',  stampX: 1.0,   stampZ: -16.8 },
   { no: '15', name: '水岸', x: 20,  z: -2,  w: 12, d: 16, top: 'deck',  stampX: 19.5,  stampZ: -1.0 },
+  { no: '06', name: '市場', x: 0,   z: 18,  w: 14, d: 10, top: 'tile',  stampX: 0.0,   stampZ: 17.5 },
 ];
 
 for (const pf of platforms) {
@@ -246,9 +265,7 @@ for (const pf of platforms) {
   g.position.set(pf.x, 0, pf.z);
 
   // 平台本體（灰色方塊，厚 1.2，頂面在 y = 0）
-  const body = box(pf.w, 1.2, pf.d, C.concrete, 0, -0.6, 0, g);
-  body.castShadow = true;
-  body.receiveShadow = true;
+  box(pf.w, 1.2, pf.d, C.concrete, 0, -0.6, 0, g);
 
   // 平台表面貼圖
   const topTex = makeSurfaceTexture(pf.top, pf.w, pf.d);
@@ -290,7 +307,7 @@ for (const pf of platforms) {
   // 水面浮動白邊（像模型浮在水面上的浪花線）
   const foam = new THREE.Mesh(
     new THREE.BoxGeometry(pf.w + 0.55, 0.05, pf.d + 0.55),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
   );
   foam.position.y = -0.82;
   g.add(foam);
@@ -307,15 +324,11 @@ function bridge(x, z, len, wid = 3.4, horizontal = true) {
   g.position.set(x, 0, z);
   if (!horizontal) g.rotation.y = Math.PI / 2;
 
-  // 橋面
   box(len, 0.28, wid, C.bridge, 0, -0.13, 0, g);
-  // 兩側邊條
   for (const side of [-1, 1]) {
     const rz = side * (wid / 2 - 0.12);
-    // 扶手
     box(len - 0.2, 0.1, 0.1, C.yellow, 0, 0.78, rz, g);
     box(len - 0.2, 0.06, 0.06, C.yellow, 0, 0.44, rz, g);
-    // 欄杆柱
     const posts = Math.max(3, Math.floor(len / 1.4));
     for (let i = 0; i <= posts; i++) {
       const px = -len / 2 + 0.25 + ((len - 0.5) * i) / posts;
@@ -325,7 +338,6 @@ function bridge(x, z, len, wid = 3.4, horizontal = true) {
 
   scene.add(g);
 
-  // 可行走範圍稍微延伸進兩端平台，確保過橋順暢不卡邊
   if (horizontal) {
     addWalkRect(x, z, len + 1.2, wid - 0.7);
   } else {
@@ -333,23 +345,21 @@ function bridge(x, z, len, wid = 3.4, horizontal = true) {
   }
 }
 
-// 連接四座平台的橋
+// 連接五座平台的橋
 bridge(-11, 0.5, 6.4, 3.6, true);    // 交通 ↔ 公園
 bridge(0.5, -10.5, 7.4, 3.6, false); // 交通 ↔ 學校
 bridge(11, -1.0, 6.4, 3.6, true);    // 交通 ↔ 水岸
+bridge(0.0, 10.0, 6.4, 3.6, false);  // 【課堂練習 4】交通 ↔ 市場
 
 // ==========================================
-// 6. 場景道具函式
+// 6. 場景道具函式（含自製 trashCan 與 mailbox）
 // ==========================================
 function tree(x, z, scale = 1) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.scale.setScalar(scale);
 
-  // 樹幹
   cyl(0.16, 0.24, 1.35, C.wood, 0, 0.675, 0, g, 7);
-
-  // 三顆大小不同的低多邊形樹葉球
   ball(0.88, C.leaves[0], 0, 1.75, 0, g, 1);
   ball(0.68, C.leaves[1], 0.48, 1.5, 0.3, g, 1);
   ball(0.62, C.leaves[2], -0.42, 1.95, -0.25, g, 1);
@@ -362,14 +372,13 @@ function bench(x, z, rotY = 0) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.rotation.y = rotY;
-  box(1.6, 0.1, 0.5, C.wood, 0, 0.45, 0, g);          // 椅面
-  box(1.6, 0.4, 0.08, C.wood, 0, 0.75, -0.22, g);     // 椅背
+  box(1.6, 0.1, 0.5, C.wood, 0, 0.45, 0, g);
+  box(1.6, 0.4, 0.08, C.wood, 0, 0.75, -0.22, g);
   for (const s of [-0.65, 0.65]) {
-    box(0.08, 0.45, 0.45, C.dark, s, 0.225, 0, g);    // 椅腳
+    box(0.08, 0.45, 0.45, C.dark, s, 0.225, 0, g);
   }
   scene.add(g);
 
-  // 依旋轉角度加入碰撞盒
   const rotated = Math.abs(Math.sin(rotY)) > 0.5;
   addBlockRect(x, z, rotated ? 0.65 : 1.7, rotated ? 1.7 : 0.65);
 }
@@ -379,18 +388,39 @@ function lamp(x, z) {
   g.position.set(x, 0, z);
   cyl(0.06, 0.09, 2.8, C.dark, 0, 1.4, 0, g, 6);
   box(0.45, 0.08, 0.08, C.dark, 0.18, 2.75, 0, g);
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.26, 0.22, 0.26),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff5c0,
-      emissive: 0xffe082,
-      emissiveIntensity: 0.45,
-      flatShading: true,
-    })
-  );
+
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5c0,
+    emissive: 0xffd54f,
+    emissiveIntensity: 0.35,
+    flatShading: true,
+  });
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.28), headMat);
   head.position.set(0.35, 2.66, 0);
   head.castShadow = true;
   g.add(head);
+
+  // 夜晚光暈球（白天隱藏）
+  const halo = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.55, 1),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe082,
+      transparent: true,
+      opacity: 0.32,
+    })
+  );
+  halo.position.set(0.35, 2.66, 0);
+  halo.visible = false;
+  g.add(halo);
+
+  // 夜晚點光源（白天強度為 0）
+  const pl = new THREE.PointLight(0xffd27d, 0, 10, 1.8);
+  pl.position.set(0.35, 2.45, 0);
+  g.add(pl);
+
+  lampHeads.push({ headMat, halo });
+  lampLights.push(pl);
+
   scene.add(g);
   addBlockCircle(x, z, 0.25);
 }
@@ -403,6 +433,63 @@ function cone(x, z) {
   cyl(0.095, 0.125, 0.12, C.white, 0, 0.34, 0, g, 7);
   scene.add(g);
   addBlockCircle(x, z, 0.25);
+}
+
+// 【課堂練習 5：新道具】垃圾桶 trashCan()
+function trashCan(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  cyl(0.24, 0.2, 0.62, C.green, 0, 0.31, 0, g, 8);       // 桶身
+  cyl(0.27, 0.26, 0.08, C.dark, 0, 0.65, 0, g, 8);       // 桶蓋邊緣
+  ball(0.22, C.green, 0, 0.68, 0, g, 1);                 // 圓頂蓋
+  box(0.14, 0.06, 0.06, C.dark, 0, 0.88, 0, g);          // 蓋頂提把
+  scene.add(g);
+  addBlockCircle(x, z, 0.32);
+}
+
+// 【課堂練習 5：新道具】郵筒 mailbox()
+function mailbox(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  cyl(0.07, 0.09, 0.65, C.dark, 0, 0.325, 0, g, 6);      // 底座柱
+  box(0.44, 0.58, 0.36, C.red, 0, 0.9, 0, g);            // 紅色郵筒本體
+  box(0.5, 0.08, 0.42, C.red, 0, 1.22, 0, g);            // 頂蓋
+  box(0.32, 0.07, 0.05, C.dark, 0, 1.04, 0.18, g);       // 投信口
+  box(0.22, 0.14, 0.03, C.white, 0, 0.82, 0.18, g);      // 郵政標牌
+  scene.add(g);
+  addBlockCircle(x, z, 0.36);
+}
+
+// 【課堂練習 4：市場攤位】配合「06 市場」平台
+function marketStall(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+
+  // 木頭攤車桌面與四根立柱
+  box(2.4, 0.72, 1.1, C.wood, 0, 0.36, 0, g);
+  box(2.55, 0.1, 1.25, C.white, 0, 0.75, 0, g);
+  for (const px of [-1.1, 1.1]) {
+    for (const pz of [-0.48, 0.48]) {
+      box(0.09, 1.45, 0.09, C.dark, px, 1.45, pz, g);
+    }
+  }
+  // 橘白相間遮陽棚（跟著 C.orange 變色）
+  for (let i = 0; i < 5; i++) {
+    const sx = -1.0 + i * 0.5;
+    box(0.5, 0.14, 1.45, i % 2 === 0 ? C.orange : C.white, sx, 2.2, 0.05, g);
+  }
+  // 桌上的低多邊形蔬果商品
+  ball(0.16, C.orange, -0.7, 0.92, 0.1, g, 0);
+  ball(0.15, C.yellow, -0.35, 0.91, -0.1, g, 0);
+  ball(0.16, C.green, 0.05, 0.92, 0.08, g, 0);
+  ball(0.15, C.red, 0.45, 0.91, -0.05, g, 0);
+  ball(0.16, C.yellow, 0.8, 0.92, 0.1, g, 0);
+
+  scene.add(g);
+  const rotated = Math.abs(Math.sin(rotY)) > 0.5;
+  addBlockRect(x, z, rotated ? 1.4 : 2.6, rotated ? 2.6 : 1.4);
 }
 
 function bike(x = 0, z = 0, rotY = 0, addToScene = true) {
@@ -422,11 +509,10 @@ function bike(x = 0, z = 0, rotY = 0, addToScene = true) {
   wBack.position.set(0, 0.32, -0.48);
   g.add(wBack);
 
-  // 車架
   box(0.06, 0.06, 0.96, C.orange, 0, 0.46, 0, g);
-  box(0.06, 0.48, 0.06, C.orange, 0, 0.55, 0.42, g);   // 前叉
-  box(0.42, 0.06, 0.06, C.dark, 0, 0.8, 0.42, g);      // 手把
-  box(0.16, 0.07, 0.24, C.dark, 0, 0.66, -0.18, g);    // 坐墊
+  box(0.06, 0.48, 0.06, C.orange, 0, 0.55, 0.42, g);
+  box(0.42, 0.06, 0.06, C.dark, 0, 0.8, 0.42, g);
+  box(0.16, 0.07, 0.24, C.dark, 0, 0.66, -0.18, g);
 
   if (addToScene) {
     scene.add(g);
@@ -440,25 +526,18 @@ function bus(x, z, rotY = 0) {
   g.position.set(x, 0, z);
   g.rotation.y = rotY;
 
-  // 車身
   box(5.0, 1.85, 2.1, C.orange, 0, 1.28, 0, g);
-  // 白色腰線
   box(5.04, 0.22, 2.14, C.white, 0, 1.0, 0, g);
-  // 車頂冷氣
   box(2.2, 0.22, 1.2, C.white, 0, 2.3, 0, g);
 
-  // 一排淺藍色側面窗戶
   for (let i = -2; i <= 2; i++) {
     box(0.72, 0.62, 2.14, C.window, i * 0.9, 1.62, 0, g);
   }
-  // 前後擋風玻璃
   box(5.04, 0.68, 1.7, C.window, 0, 1.62, 0, g);
-  // 車燈
   for (const lz of [-0.68, 0.68]) {
     box(0.08, 0.22, 0.28, 0xfff5c0, 2.52, 0.72, lz, g);
   }
 
-  // 四個輪子
   for (const wx of [-1.55, 1.55]) {
     for (const wz of [-0.95, 0.95]) {
       const w = cyl(0.38, 0.38, 0.28, C.dark, wx, 0.38, wz, g, 10);
@@ -471,20 +550,16 @@ function bus(x, z, rotY = 0) {
   addBlockRect(x, z, rotated ? 2.3 : 5.2, rotated ? 5.2 : 2.3);
 }
 
-// 學校校舍
 function schoolBuilding(x, z) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
 
-  box(8.8, 3.0, 3.4, C.white, 0, 1.5, 0, g);        // 主牆
-  box(9.2, 0.45, 3.8, C.orange, 0, 3.2, 0, g);      // 屋頂
-  box(2.0, 0.9, 1.2, C.orange, 0, 3.8, 0.4, g);     // 鐘塔小頂
-  // 鐘面
+  box(8.8, 3.0, 3.4, C.white, 0, 1.5, 0, g);
+  box(9.2, 0.45, 3.8, C.orange, 0, 3.2, 0, g);
+  box(2.0, 0.9, 1.2, C.orange, 0, 3.8, 0.4, g);
   cyl(0.32, 0.32, 0.1, C.white, 0, 3.82, 1.02, g, 10).rotation.x = Math.PI / 2;
-  // 入口門廊
   box(1.6, 1.5, 0.2, C.wood, 0, 0.75, 1.68, g);
   box(2.2, 0.15, 0.8, C.concrete, 0, 1.7, 1.95, g);
-  // 窗戶排
   for (const wx of [-3.1, -1.8, 1.8, 3.1]) {
     box(0.85, 0.75, 0.12, C.window, wx, 2.15, 1.7, g);
     box(0.85, 0.75, 0.12, C.window, wx, 1.05, 1.7, g);
@@ -494,7 +569,6 @@ function schoolBuilding(x, z) {
   addBlockRect(x, z, 9.0, 3.8);
 }
 
-// 水岸燈塔小屋
 function harborTower(x, z) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
@@ -503,17 +577,31 @@ function harborTower(x, z) {
   box(3.1, 0.3, 3.1, C.orange, 0, 2.15, 0, g);
   cyl(0.65, 0.85, 2.4, C.white, 0, 3.4, 0, g, 8);
   cyl(0.76, 0.82, 0.42, C.orange, 0, 3.3, 0, g, 8);
-  const beacon = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.5, 0.55, 8),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff3b0,
-      emissive: 0xffd54f,
-      emissiveIntensity: 0.5,
-      flatShading: true,
-    })
-  );
+
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3b0,
+    emissive: 0xffd54f,
+    emissiveIntensity: 0.5,
+    flatShading: true,
+  });
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.55, 8), beaconMat);
   beacon.position.y = 4.85;
   g.add(beacon);
+
+  const halo = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1.05, 1),
+    new THREE.MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.28 })
+  );
+  halo.position.y = 4.85;
+  halo.visible = false;
+  g.add(halo);
+  lampHeads.push({ headMat: beaconMat, halo });
+
+  const pl = new THREE.PointLight(0xffd27d, 0, 16, 1.6);
+  pl.position.set(0, 4.85, 0);
+  g.add(pl);
+  lampLights.push(pl);
+
   cyl(0.05, 0.65, 0.7, C.orange, 0, 5.45, 0, g, 8);
 
   scene.add(g);
@@ -529,7 +617,7 @@ box(0.95, 0.5, 0.95, C.window, 0, 0.68, -0.25, boat);
 scene.add(boat);
 
 // ==========================================
-// 7. 佈置四塊平台的場景道具
+// 7. 佈置五塊平台的場景道具
 // ==========================================
 // 03 交通
 bus(-3.2, -3.8, 0);
@@ -543,7 +631,8 @@ lamp(-6.5, -5.3);
 lamp(2.6, -5.6);
 tree(-6.4, 5.2, 1.0);
 tree(6.5, -5.6, 0.9);
-// 公車站牌
+mailbox(5.6, -3.4, -Math.PI / 2); // 【練習 5】郵筒
+trashCan(3.2, -5.4);              // 【練習 5】垃圾桶
 cyl(0.05, 0.05, 2.1, C.dark, -6.2, 1.05, -2.5, scene, 6);
 box(0.55, 0.55, 0.08, C.orange, -6.2, 1.95, -2.5, scene);
 
@@ -559,6 +648,7 @@ bench(-24.0, 1.0, Math.PI / 2);
 bench(-20.5, 4.8, Math.PI);
 lamp(-17.8, -2.6);
 lamp(-23.6, 4.8);
+trashCan(-16.4, 5.1);             // 【練習 5】垃圾桶
 
 // 05 學校
 schoolBuilding(1.0, -21.2);
@@ -573,6 +663,7 @@ cone(5.5, -15.4);
 lamp(-2.6, -15.2);
 lamp(3.6, -15.2);
 bike(-4.8, -20.4, 0.35);
+mailbox(-3.4, -15.2, 0);          // 【練習 5】郵筒
 
 // 15 水岸
 harborTower(22.6, -6.8);
@@ -584,6 +675,18 @@ tree(16.2, -7.8, 1.0);
 tree(16.2, 4.5, 1.05);
 cone(24.9, -3.5);
 cone(24.9, -1.6);
+trashCan(16.4, 2.2);              // 【練習 5】垃圾桶
+
+// 【課堂練習 4】06 市場道具
+marketStall(-4.4, 18.2, Math.PI / 2);
+marketStall(4.4, 18.2, -Math.PI / 2);
+marketStall(0.0, 21.4, Math.PI);
+lamp(-2.4, 14.5);
+lamp(2.4, 14.5);
+tree(-5.6, 14.6, 0.95);
+tree(5.6, 14.6, 0.95);
+mailbox(-3.2, 14.5, 0);           // 【練習 5】郵筒
+trashCan(3.2, 14.5);              // 【練習 5】垃圾桶
 
 // ==========================================
 // 8. 大頭公仔角色、走路動畫、路人與騎士
@@ -597,21 +700,18 @@ function makeChibi({
 } = {}) {
   const g = new THREE.Group();
 
-  // 身體（膠囊）
   const body = setShadow(
     new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.32, 4, 8), mat(shirt))
   );
   body.position.y = 0.78;
   g.add(body);
 
-  // 頭（球，半徑 0.38）
   const head = setShadow(
     new THREE.Mesh(new THREE.IcosahedronGeometry(0.38, 2), mat(C.skin))
   );
   head.position.y = 1.36;
   g.add(head);
 
-  // 眼睛（面向 +Z）
   for (const ex of [-0.12, 0.12]) {
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.045, 6, 6),
@@ -621,7 +721,6 @@ function makeChibi({
     g.add(eye);
   }
 
-  // 頭髮或安全帽
   if (helmet !== null) {
     const helm = setShadow(
       new THREE.Mesh(
@@ -631,7 +730,6 @@ function makeChibi({
     );
     helm.position.y = 1.4;
     g.add(helm);
-    // 安全帽帽簷
     box(0.5, 0.06, 0.22, helmet, 0, 1.46, 0.34, g);
   } else {
     const hairCap = setShadow(
@@ -645,12 +743,10 @@ function makeChibi({
     g.add(hairCap);
   }
 
-  // 背包（可選）
   if (bag !== null) {
     box(0.32, 0.38, 0.18, bag, 0, 0.82, -0.26, g);
   }
 
-  // 建立手腳關節（pivot）
   function makeLimb(r, len, color, x, y) {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
@@ -683,7 +779,6 @@ function animateWalk(ch, amount, dt) {
     u.armR.rotation.x = sw;
     ch.position.y = Math.abs(Math.sin(u.phase)) * 0.06 * amount;
   } else {
-    // 站著不動時平順歸零
     const decay = Math.min(1, dt * 12);
     u.legL.rotation.x *= 1 - decay;
     u.legR.rotation.x *= 1 - decay;
@@ -698,8 +793,20 @@ const player = makeChibi({ shirt: C.orange, hair: 0x2b1d14, bag: 0x5b8def });
 player.position.set(0, 0, 2.5);
 scene.add(player);
 
-// 路人（沿路線點 path 巡迴走動）
-const npcs = [
+// 【課堂練習 2：新角色】戴紅色安全帽、穿白衣服的人，放在水岸區
+const harborWorker = makeChibi({
+  shirt: C.white,
+  pants: 0x3b4d63,
+  helmet: C.red,
+  bag: C.orange,
+});
+harborWorker.position.set(22.6, 0, -2.5);
+harborWorker.rotation.y = -Math.PI / 2;
+scene.add(harborWorker);
+addBlockCircle(22.6, -2.5, 0.45);
+
+// 路人陣列 walkers（含【課堂練習 3：新路人】在公園繞一圈）
+const walkers = [
   {
     ch: makeChibi({ shirt: 0xf2a6b8, helmet: C.yellow, bag: C.orange }),
     speed: 2.0,
@@ -715,10 +822,22 @@ const npcs = [
     ch: makeChibi({ shirt: 0x6ab095, hair: 0x4a3426 }),
     speed: 1.7,
     path: [
-      new THREE.Vector3(-17.5, 0, -1.2),
-      new THREE.Vector3(-22.2, 0, -1.2),
-      new THREE.Vector3(-22.2, 0, 3.2),
-      new THREE.Vector3(-17.5, 0, 3.2),
+      new THREE.Vector3(-17.8, 0, -0.8),
+      new THREE.Vector3(-21.6, 0, -0.8),
+      new THREE.Vector3(-21.6, 0, 2.6),
+      new THREE.Vector3(-17.8, 0, 2.6),
+    ],
+    idx: 0,
+  },
+  // 【課堂練習 3：新路人】在公園繞一圈的新路人
+  {
+    ch: makeChibi({ shirt: C.yellow, hair: 0x3b281c, bag: 0x6495ed }),
+    speed: 2.1,
+    path: [
+      new THREE.Vector3(-16.2, 0, -1.6),
+      new THREE.Vector3(-16.2, 0, 3.6),
+      new THREE.Vector3(-22.4, 0, 3.6),
+      new THREE.Vector3(-22.4, 0, -1.6),
     ],
     idx: 0,
   },
@@ -727,17 +846,29 @@ const npcs = [
     speed: 1.85,
     path: [
       new THREE.Vector3(17.5, 0, -4.2),
-      new THREE.Vector3(21.5, 0, -4.2),
-      new THREE.Vector3(21.5, 0, 3.6),
+      new THREE.Vector3(21.2, 0, -4.2),
+      new THREE.Vector3(21.2, 0, 3.6),
       new THREE.Vector3(17.5, 0, 3.6),
+    ],
+    idx: 0,
+  },
+  // 市場逛街路人
+  {
+    ch: makeChibi({ shirt: 0x9b7ed9, hair: 0x2b1d14, bag: C.white }),
+    speed: 1.65,
+    path: [
+      new THREE.Vector3(-2.2, 0, 16.0),
+      new THREE.Vector3(2.2, 0, 16.0),
+      new THREE.Vector3(2.2, 0, 19.2),
+      new THREE.Vector3(-2.2, 0, 19.2),
     ],
     idx: 0,
   },
 ];
 
-for (const n of npcs) {
-  n.ch.position.copy(n.path[0]);
-  scene.add(n.ch);
+for (const w of walkers) {
+  w.ch.position.copy(w.path[0]);
+  scene.add(w.ch);
 }
 
 // 騎士：公仔坐在 bike() 上，雙手往前握把手、雙腳踩踏板
@@ -762,7 +893,7 @@ let riderPhase = 0;
 riderGroup.position.copy(riderPath[0]);
 
 // ==========================================
-// 9. 集章點（地上橘色圓圈，走進去變綠色）
+// 9. 集章點 與 【延伸挑戰】旋轉金幣收集物
 // ==========================================
 const stamps = platforms.map((pf) => {
   const ringMat = new THREE.MeshBasicMaterial({
@@ -797,6 +928,77 @@ const stamps = platforms.map((pf) => {
   };
 });
 
+// 【延伸挑戰：收集物】分布在各平台與橋上的旋轉金幣
+const coinCoords = [
+  [3.0, -1.5],     // 交通
+  [-11.0, 0.5],    // 公園橋
+  [-19.0, -0.5],   // 公園
+  [-22.0, 3.0],    // 公園
+  [0.5, -10.5],    // 學校橋
+  [-2.0, -16.8],   // 學校
+  [11.0, -1.0],    // 水岸橋
+  [19.5, 2.8],     // 水岸
+  [0.0, 10.0],     // 市場橋
+  [0.0, 15.2],     // 市場
+];
+
+const coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.09, 10);
+const coinMat = new THREE.MeshStandardMaterial({
+  color: C.gold,
+  emissive: 0x7a5200,
+  emissiveIntensity: 0.35,
+  metalness: 0.4,
+  roughness: 0.3,
+  flatShading: true,
+});
+
+const coins = coinCoords.map(([x, z], i) => {
+  const m = setShadow(new THREE.Mesh(coinGeo, coinMat));
+  m.rotation.z = Math.PI / 2;
+  m.position.set(x, 0.72, z);
+  scene.add(m);
+  return { x, z, mesh: m, collected: false, offset: i * 0.7 };
+});
+
+let coinScore = 0;
+let coinsCollected = 0;
+
+// 【延伸挑戰：晚上模式】切換函式
+function setNightMode(night) {
+  isNight = night;
+  if (isNight) {
+    scene.background.setHex(C.skyNight);
+    waterMat.color.setHex(C.waterNight);
+    hemiLight.color.setHex(0x6c8cc2);
+    hemiLight.groundColor.setHex(0x1f2b3a);
+    hemiLight.intensity = 0.48;
+    sun.color.setHex(0x9bc4ff);
+    sun.intensity = 0.5;
+    for (const lh of lampHeads) {
+      lh.headMat.emissiveIntensity = 2.0;
+      lh.halo.visible = true;
+    }
+    for (const pl of lampLights) {
+      pl.intensity = 3.2;
+    }
+  } else {
+    scene.background.setHex(C.water);
+    waterMat.color.setHex(C.water);
+    hemiLight.color.setHex(0xffffff);
+    hemiLight.groundColor.setHex(0x9fbfa0);
+    hemiLight.intensity = 1.5;
+    sun.color.setHex(0xfff2dd);
+    sun.intensity = 1.7;
+    for (const lh of lampHeads) {
+      lh.headMat.emissiveIntensity = 0.35;
+      lh.halo.visible = false;
+    }
+    for (const pl of lampLights) {
+      pl.intensity = 0;
+    }
+  }
+}
+
 // 點擊地面的目標指示圈
 const targetRingMat = new THREE.MeshBasicMaterial({
   color: C.white,
@@ -813,12 +1015,11 @@ scene.add(targetRing);
 // ==========================================
 // 10. 移動、碰撞與 Raycasting
 // ==========================================
-const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();  // 畫面右
-const SCREEN_UP = new THREE.Vector3(-1, 0, -1).normalize();    // 畫面上
+const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
+const SCREEN_UP = new THREE.Vector3(-1, 0, -1).normalize();
 const PLAYER_R = 0.42;
 
 function canStand(x, z) {
-  // 1. 必須在至少一個可行走矩形（平台或橋）內
   let inside = false;
   for (const r of walkRects) {
     if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
@@ -828,7 +1029,6 @@ function canStand(x, z) {
   }
   if (!inside) return false;
 
-  // 2. 不能進入障礙矩形（巴士、校舍、長椅等）
   for (const b of blockRects) {
     if (
       x >= b.minX - PLAYER_R &&
@@ -840,7 +1040,6 @@ function canStand(x, z) {
     }
   }
 
-  // 3. 不能太靠近障礙圓形（樹、燈柱、三角錐等）
   for (const c of blockCircles) {
     const dx = x - c.x;
     const dz = z - c.z;
@@ -851,7 +1050,6 @@ function canStand(x, z) {
   return true;
 }
 
-// 嘗試移動：撞到時只走 x 或只走 z，達成沿牆滑行
 function tryMove(dx, dz) {
   const cx = player.position.x;
   const cz = player.position.z;
@@ -878,10 +1076,7 @@ let walkTarget = null;
 let toastText = '';
 let toastTimer = 0;
 
-// 紀錄每個地點標籤在螢幕上的點擊範圍
 let labelHitboxes = [];
-
-// 攝影機平滑跟隨點
 const camTarget = player.position.clone();
 
 function followPath(obj, path, idx, speed, dt) {
@@ -900,16 +1095,15 @@ function followPath(obj, path, idx, speed, dt) {
 }
 
 // ==========================================
-// 11. 每幀更新：update(dt, t)
+// 11. 每幀更新：update(p, dt, t)
 // ==========================================
 function update(p, dt, t) {
-  // 讀鍵盤方向（方向鍵或 WASD）
   let kx = 0;
   let ky = 0;
-  if (p.keyIsDown(p.RIGHT_ARROW) || p.keyIsDown(68)) kx += 1; // D
-  if (p.keyIsDown(p.LEFT_ARROW) || p.keyIsDown(65)) kx -= 1;  // A
-  if (p.keyIsDown(p.UP_ARROW) || p.keyIsDown(87)) ky += 1;    // W
-  if (p.keyIsDown(p.DOWN_ARROW) || p.keyIsDown(83)) ky -= 1;  // S
+  if (p.keyIsDown(p.RIGHT_ARROW) || p.keyIsDown(68)) kx += 1;
+  if (p.keyIsDown(p.LEFT_ARROW) || p.keyIsDown(65)) kx -= 1;
+  if (p.keyIsDown(p.UP_ARROW) || p.keyIsDown(87)) ky += 1;
+  if (p.keyIsDown(p.DOWN_ARROW) || p.keyIsDown(83)) ky -= 1;
 
   let mx = 0;
   let mz = 0;
@@ -917,7 +1111,6 @@ function update(p, dt, t) {
   const playerSpeed = 6.2;
 
   if (kx !== 0 || ky !== 0) {
-    // 鍵盤優先：取消點地行走目標
     walkTarget = null;
     targetRing.visible = false;
     mx = SCREEN_RIGHT.x * kx + SCREEN_UP.x * ky;
@@ -942,7 +1135,6 @@ function update(p, dt, t) {
 
   if (moving > 0) {
     const moved = tryMove(mx * playerSpeed * dt, mz * playerSpeed * dt);
-    // 平滑轉向移動方向
     const targetRot = Math.atan2(mx, mz);
     let diff = targetRot - player.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -950,7 +1142,6 @@ function update(p, dt, t) {
     player.rotation.y += diff * Math.min(1, dt * 14);
     animateWalk(player, moved ? 1 : 0.25, dt);
     if (!moved && walkTarget) {
-      // 如果滑不動就停下避免原地抖動
       walkTarget = null;
       targetRing.visible = false;
     }
@@ -958,11 +1149,14 @@ function update(p, dt, t) {
     animateWalk(player, 0, dt);
   }
 
-  // 更新路人
-  for (const n of npcs) {
-    n.idx = followPath(n.ch, n.path, n.idx, n.speed, dt);
-    animateWalk(n.ch, 0.85, dt);
+  // 更新路人（walkers）
+  for (const w of walkers) {
+    w.idx = followPath(w.ch, w.path, w.idx, w.speed, dt);
+    animateWalk(w.ch, 0.85, dt);
   }
+
+  // 水岸紅帽白衣角色輕輕揮手致意
+  harborWorker.userData.armR.rotation.x = -2.1 + Math.sin(t * 4.5) * 0.25;
 
   // 更新單車騎士
   riderIdx = followPath(riderGroup, riderPath, riderIdx, 4.2, dt);
@@ -974,7 +1168,7 @@ function update(p, dt, t) {
   boat.position.y = -0.68 + Math.sin(t * 2.2) * 0.06;
   boat.rotation.z = Math.sin(t * 1.7) * 0.04;
 
-  // 集章偵測與圓圈呼吸動畫
+  // 集章偵測
   for (const s of stamps) {
     const pulse = 1 + Math.sin(t * 4) * 0.06;
     s.ring.scale.setScalar(s.done ? 1 : pulse);
@@ -991,9 +1185,25 @@ function update(p, dt, t) {
     }
   }
 
+  // 【延伸挑戰】金幣旋轉與撿取偵測
+  for (const c of coins) {
+    if (c.collected) continue;
+    c.mesh.rotation.y += dt * 2.6;
+    c.mesh.position.y = 0.72 + Math.sin(t * 3.2 + c.offset) * 0.12;
+
+    const d = Math.hypot(player.position.x - c.x, player.position.z - c.z);
+    if (d < 0.95) {
+      c.collected = true;
+      c.mesh.visible = false;
+      coinsCollected += 1;
+      coinScore += 10;
+      toastText = `撿到金幣 +10 分！（${coinsCollected}/${coins.length}）`;
+      toastTimer = 2.0;
+    }
+  }
+
   if (targetRing.visible) {
-    const s = 1 + Math.sin(t * 8) * 0.12;
-    targetRing.scale.setScalar(s);
+    targetRing.scale.setScalar(1 + Math.sin(t * 8) * 0.12);
   }
 
   if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
@@ -1025,6 +1235,9 @@ function drawHUD(p, t) {
   p.textFont('system-ui, -apple-system, "Microsoft JhengHei", sans-serif');
   labelHitboxes = [];
 
+  const accentHex = hexStr(C.orange);
+  const greenHex = hexStr(C.green);
+
   // 1. 白色編號標籤（畫在每個集章點上方）
   for (const s of stamps) {
     const bob = Math.sin(t * 3 + Number(s.no)) * 0.14;
@@ -1039,27 +1252,22 @@ function drawHUD(p, t) {
     const rx = sp.x - pillW / 2;
     const ry = sp.y - pillH / 2;
 
-    // 陰影
     p.noStroke();
     p.fill(0, 0, 0, 35);
     p.rect(rx, ry + 3, pillW, pillH, 15);
 
-    // 白色膠囊底
     p.fill(255, 255, 255, 245);
-    p.stroke(s.done ? '#5fb878' : '#e8743b');
+    p.stroke(s.done ? greenHex : accentHex);
     p.strokeWeight(2);
     p.rect(rx, ry, pillW, pillH, 15);
 
-    // 下方小箭頭
     p.noStroke();
     p.fill(255, 255, 255, 245);
     p.triangle(sp.x - 5, ry + pillH - 1, sp.x + 5, ry + pillH - 1, sp.x, ry + pillH + 6);
 
-    // 編號圓底
-    p.fill(s.done ? '#5fb878' : '#e8743b');
+    p.fill(s.done ? greenHex : accentHex);
     p.circle(rx + 17, sp.y, 20);
 
-    // 編號與名稱文字
     p.fill(255);
     p.textSize(10);
     p.textAlign(p.CENTER, p.CENTER);
@@ -1068,22 +1276,23 @@ function drawHUD(p, t) {
     p.fill('#2b2f36');
     p.textSize(13);
     p.textAlign(p.LEFT, p.CENTER);
-    p.text(`${s.name}${s.done ? ' ✓' : ''}`, rx + 31, sp.y + 0.5);
+    p.text(labelName, rx + 31, sp.y + 0.5);
 
     labelHitboxes.push({ x: rx, y: ry, w: pillW, h: pillH, stamp: s });
   }
 
-  // 2. 左上角集章卡
+  // 2. 左上角集章卡（自動配合平台數量調整寬度）
   const doneCount = stamps.filter((s) => s.done).length;
   const cardX = 18;
   const cardY = 18;
-  const cardW = 228;
+  const slotGap = 52;
+  const cardW = Math.max(228, 28 + stamps.length * slotGap);
   const cardH = 112;
 
   p.noStroke();
-  p.fill(0, 0, 0, 30);
+  p.fill(0, 0, 0, 35);
   p.rect(cardX, cardY + 3, cardW, cardH, 14);
-  p.fill(255, 255, 255, 235);
+  p.fill(255, 255, 255, isNight ? 225 : 238);
   p.rect(cardX, cardY, cardW, cardH, 14);
 
   p.fill('#2b2f36');
@@ -1092,15 +1301,14 @@ function drawHUD(p, t) {
   p.textAlign(p.LEFT, p.TOP);
   p.text('島嶼探索集章卡', cardX + 14, cardY + 13);
 
-  p.fill(doneCount === stamps.length ? '#5fb878' : '#e8743b');
+  p.fill(doneCount === stamps.length ? greenHex : accentHex);
   p.textAlign(p.RIGHT, p.TOP);
   p.text(`${doneCount} / ${stamps.length}`, cardX + cardW - 14, cardY + 13);
 
-  // 四格章印
   stamps.forEach((s, i) => {
-    const cx = cardX + 34 + i * 53;
+    const cx = cardX + 36 + i * slotGap;
     const cy = cardY + 62;
-    p.stroke(s.done ? '#5fb878' : '#d5cfc4');
+    p.stroke(s.done ? greenHex : '#d5cfc4');
     p.strokeWeight(2);
     p.fill(s.done ? '#e9f7ee' : '#f7f5f0');
     p.circle(cx, cy, 38);
@@ -1118,15 +1326,37 @@ function drawHUD(p, t) {
     p.textStyle(p.BOLD);
   });
 
-  // 3. 集章提示條（或全破祝賀）
-  if (toastTimer > 0 || doneCount === stamps.length) {
+  // 3. 右上角：金幣分數 ＋ 晚上模式狀態
+  const statusText = `金幣 ${coinsCollected}/${coins.length}  ·  ${coinScore} 分  |  ${isNight ? '夜晚模式 (N)' : '白天模式 (N)'}`;
+  p.textSize(13);
+  p.textStyle(p.BOLD);
+  const sw = p.textWidth(statusText) + 34;
+  const sx = p.width - sw - 18;
+  const sy = 18;
+
+  p.noStroke();
+  p.fill(0, 0, 0, 35);
+  p.rect(sx, sy + 3, sw, 36, 18);
+  p.fill(isNight ? 'rgba(28,45,72,0.92)' : 'rgba(255,255,255,0.92)');
+  p.rect(sx, sy, sw, 36, 18);
+
+  // 金幣小圓點
+  p.fill('#f2c230');
+  p.circle(sx + 16, sy + 18, 12);
+
+  p.fill(isNight ? '#f8f9fb' : '#2b2f36');
+  p.textAlign(p.LEFT, p.CENTER);
+  p.text(statusText, sx + 27, sy + 18.5);
+
+  // 4. 中央上方提示條
+  if (toastTimer > 0 || (doneCount === stamps.length && coinsCollected === coins.length)) {
     const msg =
-      toastTimer > 0 ? toastText : '全部集章完成！歡迎繼續在島嶼散步';
+      toastTimer > 0 ? toastText : '全部集章與金幣收集完成！';
     p.textSize(14);
     p.textStyle(p.BOLD);
     const mw = p.textWidth(msg) + 34;
     const mx = (p.width - mw) / 2;
-    const my = 20;
+    const my = 66;
 
     p.noStroke();
     p.fill(43, 47, 54, 225);
@@ -1136,14 +1366,14 @@ function drawHUD(p, t) {
     p.text(msg, p.width / 2, my + 18.5);
   }
 
-  // 4. 左下角操作說明
-  const hint = 'WASD / 方向鍵移動  ·  點地面或標籤行走  ·  滾輪縮放';
+  // 5. 左下角操作說明
+  const hint = 'WASD / 方向鍵移動  ·  點地面或標籤行走  ·  滾輪縮放  ·  N 鍵切換夜晚';
   p.textSize(12);
   p.textStyle(p.NORMAL);
   const hw = p.textWidth(hint) + 26;
   const hy = p.height - 46;
   p.noStroke();
-  p.fill(255, 255, 255, 220);
+  p.fill(255, 255, 255, 225);
   p.rect(18, hy, hw, 30, 15);
   p.fill('#3b4046');
   p.textAlign(p.LEFT, p.CENTER);
@@ -1179,18 +1409,20 @@ new p5((p) => {
     const t = now / 1000;
     lastTime = now;
 
-    // 1. 更新玩家、路人、騎士的位置與動畫
     update(p, dt, t);
-
-    // 2. three.js 畫出 3D 場景
     renderer.render(scene, camera);
-
-    // 3. p5.js 在上層畫標籤與集章卡
     drawHUD(p, t);
   };
 
+  p.keyPressed = () => {
+    if (p.key === 'n' || p.key === 'N') {
+      setNightMode(!isNight);
+      toastText = isNight ? '已切換為夜晚模式（路燈亮起）' : '已切換為白天模式';
+      toastTimer = 1.8;
+    }
+  };
+
   p.mousePressed = () => {
-    // 先檢查是否點到白色編號標籤
     for (const hb of labelHitboxes) {
       if (
         p.mouseX >= hb.x &&
@@ -1205,7 +1437,6 @@ new p5((p) => {
       }
     }
 
-    // 否則做 Raycasting 點地面走過去
     const ndc = new THREE.Vector2(
       (p.mouseX / p.width) * 2 - 1,
       -(p.mouseY / p.height) * 2 + 1
