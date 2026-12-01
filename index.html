@@ -1,31 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>浮水城市島嶼互動地圖</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
 
-    <title>Sketch</title>
-
-    <link rel="stylesheet" type="text/css" href="style.css">
-    
-
-    <script src="libraries/p5.min.js"></script>
     <!-- p5.js：一般 script，會建立全域的 p5 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+
     <!-- importmap：告訴瀏覽器 "three" 要去哪裡下載 -->
     <script type="importmap">
-      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+        }
+      }
     </script>
-    <!-- 主程式要用 type="module" 才能 import three -->
-    <script type="module">
-      import * as THREE from 'three';
-      new p5((p) => { /* p5 用「實例模式」寫 */ });
-    </script>
-
-    <script src="libraries/p5.sound.min.js"></script>
   </head>
 
   <body>
-    <script src="sketch.js"></script>
+    <!-- 主程式使用 type="module" 才能 import three -->
+    <script type="module" src="sketch.js"></script>
   </body>
 </html>
