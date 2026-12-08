@@ -3,11 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>浮水城市島嶼互動地圖</title>
+    <title>浮水城市島嶼互動地圖｜全班多人連線</title>
     <link rel="stylesheet" type="text/css" href="style.css" />
 
     <!-- p5.js：一般 script，會建立全域的 p5 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+
+    <!-- 全班共用多人連線工具 mp.js（會自動從老師伺服器載入連線程式，請勿修改） -->
+    <script src="mp.js"></script>
 
     <!-- importmap：告訴瀏覽器 "three" 要去哪裡下載 -->
     <script type="importmap">
@@ -20,6 +23,111 @@
   </head>
 
   <body>
+    <!-- 1. 登入畫面：輸入暱稱、選擇角色造型與房間 -->
+    <div id="login-overlay" class="modal-overlay">
+      <div class="modal-card login-card">
+        <div class="modal-badge">全班多人連線</div>
+        <h1>浮水城市島嶼探索</h1>
+        <p class="modal-sub">連上老師的全班共用伺服器，與同學一起走遍島嶼、完成 6 題集章挑戰並互動聊天！</p>
+
+        <form id="login-form">
+          <label class="field-label" for="nickname-input">玩家暱稱（最多 12 字）</label>
+          <input
+            id="nickname-input"
+            type="text"
+            maxlength="12"
+            placeholder="例如：Chaserwum"
+            autocomplete="off"
+            required
+          />
+
+          <label class="field-label" for="room-input">房間名稱（選填，留空將自動使用 GitHub 帳號房間）</label>
+          <input
+            id="room-input"
+            type="text"
+            maxlength="24"
+            placeholder="留空或與同學輸入相同房名"
+            autocomplete="off"
+          />
+
+          <div class="field-label">選擇角色造型</div>
+          <div id="avatar-grid" class="avatar-grid" role="radiogroup" aria-label="選擇角色造型"></div>
+
+          <div id="login-status" class="status-line">準備連線至老師伺服器</div>
+          <div id="login-error" class="error-text" hidden></div>
+
+          <button id="join-btn" type="submit" class="primary-btn">進入島嶼</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 2. 右側多人互動面板（即時排行榜 + 聊天室 + 表情互動） -->
+    <aside id="mp-panel" class="mp-panel" hidden>
+      <div class="mp-header">
+        <div>
+          <div class="mp-title">全班多人面板</div>
+          <div class="mp-meta">
+            <span id="conn-dot" class="conn-dot"></span>
+            <span id="room-label">連線中…</span>
+            <span>·</span>
+            <span id="online-count">0 人</span>
+          </div>
+        </div>
+        <button id="mp-toggle-btn" type="button" class="icon-btn" title="收合或展開面板">－</button>
+      </div>
+
+      <div id="mp-body" class="mp-body">
+        <div class="mp-tabs">
+          <button id="tab-rank-btn" type="button" class="mp-tab active">排行榜</button>
+          <button id="tab-chat-btn" type="button" class="mp-tab">聊天室</button>
+        </div>
+
+        <!-- 排行榜分頁 -->
+        <div id="panel-rank" class="tab-pane">
+          <ul id="rank-list" class="rank-list"></ul>
+        </div>
+
+        <!-- 聊天室分頁 -->
+        <div id="panel-chat" class="tab-pane" hidden>
+          <div id="chat-log" class="chat-log"></div>
+          <form id="chat-form" class="chat-form">
+            <input
+              id="chat-input"
+              type="text"
+              maxlength="80"
+              placeholder="輸入聊天訊息…"
+              autocomplete="off"
+            />
+            <button type="submit" class="chat-send-btn">送出</button>
+          </form>
+        </div>
+
+        <!-- 快捷表情（使用 MP.send / MP.onMessage）與 6 題清單 -->
+        <div class="mp-footer">
+          <div class="emote-row">
+            <button type="button" class="emote-btn" data-emote="👋">👋 嗨</button>
+            <button type="button" class="emote-btn" data-emote="🎉">🎉 讚</button>
+            <button type="button" class="emote-btn" data-emote="⭐">⭐ 加油</button>
+          </div>
+          <button id="open-quiz-btn" type="button" class="secondary-btn">開啟 6 題集章挑戰</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3. 集章答題彈窗（6 題測驗，答對呼叫 MP.progress） -->
+    <div id="quiz-overlay" class="modal-overlay" hidden>
+      <div class="modal-card quiz-card">
+        <div class="quiz-top">
+          <span id="quiz-station-badge" class="modal-badge">03 交通</span>
+          <button id="quiz-close-btn" type="button" class="icon-btn" aria-label="關閉">✕</button>
+        </div>
+        <h2 id="quiz-question">題目載入中…</h2>
+        <div id="quiz-options" class="quiz-options"></div>
+        <div id="quiz-feedback" class="quiz-feedback"></div>
+        <div id="quiz-tabs" class="quiz-tabs"></div>
+      </div>
+    </div>
+
     <!-- 主程式使用 type="module" 才能 import three -->
     <script type="module" src="sketch.js"></script>
   </body>

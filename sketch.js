@@ -788,10 +788,36 @@ function animateWalk(ch, amount, dt) {
   }
 }
 
-// 玩家角色
-const player = makeChibi({ shirt: C.orange, hair: 0x2b1d14, bag: 0x5b8def });
+// 角色造型預設清單（對應 mp.js 的 look 編號 0 ~ 5）
+const AVATAR_PRESETS = [
+  { id: 0, label: '珊瑚旅人', swatch: '#f05d43', hat: '#2b1d14', style: { shirt: C.orange, hair: 0x2b1d14, bag: 0x5b8def } },
+  { id: 1, label: '晴空學生', swatch: '#5b8def', hat: '#1f232b', style: { shirt: 0x5b8def, hair: 0x1f232b, bag: C.yellow } },
+  { id: 2, label: '工地小將', swatch: '#f2c230', hat: '#f05d43', style: { shirt: C.yellow, helmet: C.orange, bag: C.dark } },
+  { id: 3, label: '森林探險', swatch: '#5fb878', hat: '#4a3426', style: { shirt: C.green, hair: 0x4a3426, bag: C.wood } },
+  { id: 4, label: '薰衣草畫家', swatch: '#9b7ed9', hat: '#3b281c', style: { shirt: 0x9b7ed9, hair: 0x3b281c, bag: C.white } },
+  { id: 5, label: '櫻花騎士', swatch: '#f28ba8', hat: '#faf8f5', style: { shirt: 0xf28ba8, helmet: C.white, bag: C.orange } },
+];
+
+function getAvatarPreset(lookId) {
+  const n = Number(lookId);
+  const idx = Number.isFinite(n) ? Math.abs(Math.floor(n)) % AVATAR_PRESETS.length : 0;
+  return AVATAR_PRESETS[idx];
+}
+
+// 玩家角色（可於登入選角後即時切換外觀）
+let player = makeChibi(AVATAR_PRESETS[0].style);
 player.position.set(0, 0, 2.5);
 scene.add(player);
+
+function setPlayerAvatar(lookId) {
+  const prevPos = player.position.clone();
+  const prevRotY = player.rotation.y;
+  scene.remove(player);
+  player = makeChibi(getAvatarPreset(lookId).style);
+  player.position.copy(prevPos);
+  player.rotation.y = prevRotY;
+  scene.add(player);
+}
 
 // 【課堂練習 2：新角色】戴紅色安全帽、穿白衣服的人，放在水岸區
 const harborWorker = makeChibi({
@@ -893,16 +919,73 @@ let riderPhase = 0;
 riderGroup.position.copy(riderPath[0]);
 
 // ==========================================
-// 9. 集章點 與 【延伸挑戰】旋轉金幣收集物
+// 9. 集章點（6 題島嶼挑戰）與 【延伸挑戰】旋轉金幣收集物
 // ==========================================
-const stamps = platforms.map((pf) => {
+const QUIZ_STATIONS = [
+  {
+    no: '03',
+    name: '交通',
+    x: platforms[0].stampX,
+    z: platforms[0].stampZ,
+    question: '在「03 交通」廣場上停靠的公車，主要配色是哪一種？',
+    options: ['珊瑚橘紅配米白', '全黑配紫色', '螢光綠配粉紅'],
+    answer: 0,
+  },
+  {
+    no: '08',
+    name: '公園',
+    x: platforms[1].stampX,
+    z: platforms[1].stampZ,
+    question: '「08 公園」平台的地面材質是什麼？',
+    options: ['木棧道', '公園草地', '操場沙地'],
+    answer: 1,
+  },
+  {
+    no: '05',
+    name: '學校',
+    x: platforms[2].stampX,
+    z: platforms[2].stampZ,
+    question: '在島嶼地圖中，按下哪一個鍵可以切換白天與夜晚模式？',
+    options: ['空白鍵', 'M 鍵', 'N 鍵'],
+    answer: 2,
+  },
+  {
+    no: '15',
+    name: '水岸',
+    x: platforms[3].stampX,
+    z: platforms[3].stampZ,
+    question: '「15 水岸」區戴著安全帽向大家揮手的角色，戴的是什麼顏色的安全帽？',
+    options: ['紅色安全帽', '藍色安全帽', '黑色安全帽'],
+    answer: 0,
+  },
+  {
+    no: '06',
+    name: '市場',
+    x: platforms[4].stampX,
+    z: platforms[4].stampZ,
+    question: '「06 市場」平台位於中央「03 交通」廣場的哪個方向？',
+    options: ['透過木橋往南（市場橋）連接', '完全沒有橋樑連接', '位在學校校舍屋頂上'],
+    answer: 0,
+  },
+  {
+    no: '16',
+    name: '燈塔',
+    x: 19.5,
+    z: -5.8,
+    question: '在全班多人連線模式中，完成全部 6 題後是由誰的時間決定名次與用時？',
+    options: ['玩家自己的電腦時間', '老師全班共用伺服器的時間', '隨機抽籤決定'],
+    answer: 1,
+  },
+];
+
+const stamps = QUIZ_STATIONS.map((st, idx) => {
   const ringMat = new THREE.MeshBasicMaterial({
     color: C.orange,
     side: THREE.DoubleSide,
   });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.15, 24), ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(pf.stampX, 0.03, pf.stampZ);
+  ring.position.set(st.x, 0.03, st.z);
   scene.add(ring);
 
   const innerMat = new THREE.MeshBasicMaterial({
@@ -913,15 +996,21 @@ const stamps = platforms.map((pf) => {
   });
   const inner = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), innerMat);
   inner.rotation.x = -Math.PI / 2;
-  inner.position.set(pf.stampX, 0.025, pf.stampZ);
+  inner.position.set(st.x, 0.025, st.z);
   scene.add(inner);
 
   return {
-    no: pf.no,
-    name: pf.name,
-    x: pf.stampX,
-    z: pf.stampZ,
+    index: idx,
+    no: st.no,
+    name: st.name,
+    x: st.x,
+    z: st.z,
+    question: st.question,
+    options: st.options,
+    answer: st.answer,
     done: false,
+    hadWrong: false,
+    firstTrySolved: false,
     ring,
     ringMat,
     innerMat,
@@ -1095,15 +1184,522 @@ function followPath(obj, path, idx, speed, dt) {
 }
 
 // ==========================================
+// 10.5 全班共用伺服器多人連線（一律透過 mp.js）
+// ==========================================
+const SERVER_URL = 'https://cfchen58.synology.me:3443';
+
+const remotePlayers = new Map(); // id -> { id, name, look, mesh, targetX, targetZ, targetR, n, done, emote, emoteUntil }
+const mpState = {
+  joined: false,
+  myId: null,
+  myName: '',
+  myLook: 0,
+  room: '',
+  myEmote: '',
+  myEmoteUntil: 0,
+  activeQuizIndex: null,
+  quizCooldownUntil: 0,
+  lastTriggeredStamp: -1,
+};
+
+// DOM 元件參照
+const loginOverlay = document.getElementById('login-overlay');
+const loginForm = document.getElementById('login-form');
+const nicknameInput = document.getElementById('nickname-input');
+const roomInput = document.getElementById('room-input');
+const avatarGrid = document.getElementById('avatar-grid');
+const loginStatus = document.getElementById('login-status');
+const loginError = document.getElementById('login-error');
+const joinBtn = document.getElementById('join-btn');
+
+const mpPanel = document.getElementById('mp-panel');
+const connDot = document.getElementById('conn-dot');
+const roomLabel = document.getElementById('room-label');
+const onlineCountLabel = document.getElementById('online-count');
+const mpToggleBtn = document.getElementById('mp-toggle-btn');
+const tabRankBtn = document.getElementById('tab-rank-btn');
+const tabChatBtn = document.getElementById('tab-chat-btn');
+const panelRank = document.getElementById('panel-rank');
+const panelChat = document.getElementById('panel-chat');
+const rankListEl = document.getElementById('rank-list');
+const chatLogEl = document.getElementById('chat-log');
+const chatForm = document.getElementById('chat-form');
+const chatInput = document.getElementById('chat-input');
+const openQuizBtn = document.getElementById('open-quiz-btn');
+
+const quizOverlay = document.getElementById('quiz-overlay');
+const quizStationBadge = document.getElementById('quiz-station-badge');
+const quizQuestionEl = document.getElementById('quiz-question');
+const quizOptionsEl = document.getElementById('quiz-options');
+const quizFeedbackEl = document.getElementById('quiz-feedback');
+const quizTabsEl = document.getElementById('quiz-tabs');
+const quizCloseBtn = document.getElementById('quiz-close-btn');
+
+function isAnyModalOpen() {
+  return (
+    (loginOverlay && !loginOverlay.hidden) ||
+    (quizOverlay && !quizOverlay.hidden)
+  );
+}
+
+function isTypingInInput() {
+  const el = document.activeElement;
+  return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'));
+}
+
+function formatMs(ms) {
+  const sec = Math.max(0, Math.round(Number(ms || 0) / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// 建立登入畫面的 6 個角色造型按鈕
+function renderAvatarChoices() {
+  if (!avatarGrid) return;
+  avatarGrid.textContent = '';
+  for (const preset of AVATAR_PRESETS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `avatar-option${preset.id === mpState.myLook ? ' selected' : ''}`;
+
+    const swatch = document.createElement('div');
+    swatch.className = 'avatar-swatch';
+    swatch.style.background = preset.swatch;
+    swatch.style.setProperty('--hat-color', preset.hat);
+
+    const name = document.createElement('span');
+    name.className = 'avatar-name';
+    name.textContent = preset.label;
+
+    btn.appendChild(swatch);
+    btn.appendChild(name);
+    btn.addEventListener('click', () => {
+      mpState.myLook = preset.id;
+      setPlayerAvatar(preset.id);
+      renderAvatarChoices();
+    });
+    avatarGrid.appendChild(btn);
+  }
+}
+renderAvatarChoices();
+
+function setLoginStatus(state, text) {
+  if (loginStatus) {
+    loginStatus.textContent = text || '';
+    loginStatus.className = `status-line ${state || ''}`.trim();
+  }
+  if (connDot) {
+    connDot.className = `conn-dot ${state || ''}`.trim();
+  }
+}
+
+function showLoginError(msg) {
+  if (!loginError) return;
+  if (!msg) {
+    loginError.hidden = true;
+    loginError.textContent = '';
+  } else {
+    loginError.hidden = false;
+    loginError.textContent = msg;
+  }
+}
+
+function reportProgress() {
+  if (!window.MP || !MP.joined) return;
+  const n = stamps.filter((s) => s.done).length;
+  const firstTry = stamps.filter((s) => s.done && s.firstTrySolved).length;
+  MP.progress(n, firstTry);
+}
+
+function appendChatMessage(msg) {
+  if (!chatLogEl || !msg) return;
+  const div = document.createElement('div');
+  if (msg.sys) {
+    div.className = 'chat-msg sys';
+    div.textContent = String(msg.text || '');
+  } else {
+    div.className = 'chat-msg';
+    const sender = document.createElement('span');
+    sender.className = 'chat-sender';
+    sender.textContent = `${msg.name || '玩家'}：`;
+    const body = document.createElement('span');
+    body.textContent = String(msg.text || '');
+    div.appendChild(sender);
+    div.appendChild(body);
+  }
+  chatLogEl.appendChild(div);
+  while (chatLogEl.children.length > 60) {
+    chatLogEl.removeChild(chatLogEl.firstChild);
+  }
+  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+}
+
+function renderRankBoard(data) {
+  if (!rankListEl) return;
+  const list = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.ranking)
+      ? data.ranking
+      : [];
+  rankListEl.textContent = '';
+
+  if (list.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'rank-empty';
+    empty.textContent = '還沒有人上榜，搶第一名吧！';
+    rankListEl.appendChild(empty);
+    return;
+  }
+
+  list.forEach((row, index) => {
+    const isMe = row.id === mpState.myId;
+    const isDone = Boolean(row.done || Number(row.n || 0) >= stamps.length);
+    const li = document.createElement('li');
+    const topClass = isDone && index < 3 ? ` top-${index + 1}` : '';
+    li.className = `rank-item${topClass}${isMe ? ' is-me' : ''}`;
+
+    const num = document.createElement('div');
+    num.className = 'rank-num';
+    num.textContent = isDone ? (['1', '2', '3'][index] || String(row.rank || index + 1)) : '–';
+
+    const dot = document.createElement('div');
+    dot.className = 'rank-dot';
+    dot.style.background = getAvatarPreset(row.look).swatch;
+
+    const info = document.createElement('div');
+    info.className = 'rank-info';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'rank-name-row';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'rank-name';
+    nameSpan.textContent = String(row.name || '玩家').slice(0, 12);
+    nameRow.appendChild(nameSpan);
+
+    if (isMe) {
+      const meTag = document.createElement('span');
+      meTag.className = 'me-tag';
+      meTag.textContent = '你';
+      nameRow.appendChild(meTag);
+    }
+
+    const sub = document.createElement('div');
+    sub.className = 'rank-sub';
+    sub.textContent = isDone
+      ? `一次對 ${Number(row.firstTry || 0)} 題`
+      : '探索集章進行中';
+
+    info.appendChild(nameRow);
+    info.appendChild(sub);
+
+    const score = document.createElement('div');
+    score.className = 'rank-score';
+    const corr = document.createElement('div');
+    corr.className = `rank-correct${isDone ? ' done' : ''}`;
+    corr.textContent = `${Number(row.n || 0)}/${stamps.length}`;
+    score.appendChild(corr);
+
+    if (isDone && row.used !== undefined && row.used !== null) {
+      const timeEl = document.createElement('div');
+      timeEl.className = 'rank-time';
+      timeEl.textContent = formatMs(row.used);
+      score.appendChild(timeEl);
+    }
+
+    li.appendChild(num);
+    li.appendChild(dot);
+    li.appendChild(info);
+    li.appendChild(score);
+    rankListEl.appendChild(li);
+  });
+}
+
+function syncRemotePlayers(list) {
+  if (!Array.isArray(list)) return;
+  if (onlineCountLabel) {
+    onlineCountLabel.textContent = `${list.length} 人`;
+  }
+  const activeIds = new Set();
+
+  for (const item of list) {
+    if (!item || item.me || item.id === mpState.myId) continue;
+    activeIds.add(item.id);
+
+    const tx = Number.isFinite(item.x) ? item.x : 0;
+    const tz = Number.isFinite(item.z) ? item.z : 0;
+    const tr = Number.isFinite(item.r) ? item.r : 0;
+    const look = Number.isFinite(item.look) ? item.look : 0;
+
+    let rp = remotePlayers.get(item.id);
+    if (!rp) {
+      const mesh = makeChibi(getAvatarPreset(look).style);
+      mesh.position.set(tx, 0, tz);
+      mesh.rotation.y = tr;
+      scene.add(mesh);
+      rp = {
+        id: item.id,
+        name: String(item.name || '玩家'),
+        look,
+        mesh,
+        targetX: tx,
+        targetZ: tz,
+        targetR: tr,
+        n: Number(item.n || 0),
+        done: Boolean(item.done),
+        emote: '',
+        emoteUntil: 0,
+      };
+      remotePlayers.set(item.id, rp);
+    } else {
+      rp.name = String(item.name || rp.name);
+      rp.n = Number(item.n || 0);
+      rp.done = Boolean(item.done);
+      if (rp.look !== look) {
+        const oldPos = rp.mesh.position.clone();
+        const oldRot = rp.mesh.rotation.y;
+        scene.remove(rp.mesh);
+        rp.mesh = makeChibi(getAvatarPreset(look).style);
+        rp.mesh.position.copy(oldPos);
+        rp.mesh.rotation.y = oldRot;
+        rp.look = look;
+        scene.add(rp.mesh);
+      }
+      rp.targetX = tx;
+      rp.targetZ = tz;
+      rp.targetR = tr;
+    }
+  }
+
+  for (const [id, rp] of remotePlayers.entries()) {
+    if (!activeIds.has(id)) {
+      scene.remove(rp.mesh);
+      remotePlayers.delete(id);
+    }
+  }
+}
+
+// 答題彈窗控制
+function openQuizModal(index) {
+  const idx = index >= 0 && index < stamps.length ? index : 0;
+  mpState.activeQuizIndex = idx;
+  walkTarget = null;
+  targetRing.visible = false;
+  if (quizOverlay) quizOverlay.hidden = false;
+  renderQuizContent();
+}
+
+function closeQuizModal() {
+  mpState.activeQuizIndex = null;
+  mpState.quizCooldownUntil = performance.now() + 1800;
+  if (quizOverlay) quizOverlay.hidden = true;
+}
+
+function renderQuizContent() {
+  const s = stamps[mpState.activeQuizIndex];
+  if (!s) return;
+
+  quizStationBadge.textContent = `${s.no} ${s.name}${s.done ? '（已完成 ✓）' : ''}`;
+  quizQuestionEl.textContent = s.question;
+  quizFeedbackEl.className = 'quiz-feedback';
+  quizFeedbackEl.textContent = s.done
+    ? (s.firstTrySolved ? '已於第一次作答就答對！' : '已完成這站集章挑戰！')
+    : '';
+
+  quizOptionsEl.textContent = '';
+  s.options.forEach((optText, optIdx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-option-btn';
+    btn.textContent = `${String.fromCharCode(65 + optIdx)}. ${optText}`;
+    if (s.done) {
+      btn.disabled = true;
+      if (optIdx === s.answer) btn.classList.add('correct');
+    } else {
+      btn.addEventListener('click', () => handleQuizAnswer(s, optIdx, btn));
+    }
+    quizOptionsEl.appendChild(btn);
+  });
+
+  quizTabsEl.textContent = '';
+  stamps.forEach((st, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = `quiz-tab${i === mpState.activeQuizIndex ? ' active' : ''}${st.done ? ' done' : ''}`;
+    tab.textContent = `${st.no} ${st.name}${st.done ? ' ✓' : ''}`;
+    tab.addEventListener('click', () => {
+      mpState.activeQuizIndex = i;
+      renderQuizContent();
+    });
+    quizTabsEl.appendChild(tab);
+  });
+}
+
+function handleQuizAnswer(stamp, chosenIdx, clickedBtn) {
+  if (stamp.done) return;
+  if (chosenIdx === stamp.answer) {
+    stamp.done = true;
+    stamp.firstTrySolved = !stamp.hadWrong;
+    stamp.ringMat.color.setHex(C.green);
+    stamp.innerMat.color.setHex(C.green);
+    reportProgress();
+
+    const doneCount = stamps.filter((s) => s.done).length;
+    toastText =
+      doneCount === stamps.length
+        ? '恭喜完成全部 6 題！已回報至全班排行榜！'
+        : `答對了！完成集章：${stamp.no} ${stamp.name}（${doneCount}/${stamps.length}）`;
+    toastTimer = 3.0;
+    renderQuizContent();
+  } else {
+    stamp.hadWrong = true;
+    clickedBtn.classList.add('wrong');
+    clickedBtn.disabled = true;
+    quizFeedbackEl.className = 'quiz-feedback wrong';
+    quizFeedbackEl.textContent = '再想想看喔！選出正確答案即可完成集章。';
+  }
+}
+
+// 綁定面板分頁、聊天、快捷表情與登入表單
+if (mpToggleBtn && mpPanel) {
+  mpToggleBtn.addEventListener('click', () => {
+    const collapsed = mpPanel.classList.toggle('collapsed');
+    mpToggleBtn.textContent = collapsed ? '＋' : '－';
+  });
+}
+
+function switchMpTab(tab) {
+  const isRank = tab === 'rank';
+  tabRankBtn?.classList.toggle('active', isRank);
+  tabChatBtn?.classList.toggle('active', !isRank);
+  if (panelRank) panelRank.hidden = !isRank;
+  if (panelChat) panelChat.hidden = isRank;
+  if (!isRank && chatLogEl) {
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
+}
+
+tabRankBtn?.addEventListener('click', () => switchMpTab('rank'));
+tabChatBtn?.addEventListener('click', () => switchMpTab('chat'));
+
+if (chatForm) {
+  chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = (chatInput?.value || '').trim();
+    if (!text || !window.MP) return;
+    MP.chat(text);
+    chatInput.value = '';
+  });
+}
+
+document.querySelectorAll('.emote-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const emoji = btn.dataset.emote || '👋';
+    mpState.myEmote = emoji;
+    mpState.myEmoteUntil = performance.now() + 2600;
+    if (window.MP && MP.joined) {
+      MP.send('emote', { emoji });
+    }
+  });
+});
+
+if (openQuizBtn) {
+  openQuizBtn.addEventListener('click', () => {
+    const firstUndone = stamps.findIndex((s) => !s.done);
+    openQuizModal(firstUndone >= 0 ? firstUndone : 0);
+  });
+}
+
+if (quizCloseBtn) {
+  quizCloseBtn.addEventListener('click', closeQuizModal);
+}
+
+// 註冊 mp.js 事件監聽（不直接操作 socket.io）
+if (window.MP) {
+  MP.on('status', (state, text) => {
+    setLoginStatus(state, text);
+    if (state === 'error') {
+      if (joinBtn) joinBtn.disabled = false;
+      if (loginOverlay && !loginOverlay.hidden) {
+        showLoginError(text || '連線發生錯誤，請稍後再試。');
+      } else {
+        toastText = text || '伺服器連線異常';
+        toastTimer = 2.6;
+      }
+    } else if (state === 'offline') {
+      if (roomLabel) roomLabel.textContent = '已離線，嘗試重連中…';
+    }
+  });
+
+  MP.on('welcome', (info) => {
+    mpState.joined = true;
+    mpState.myId = info.id;
+    mpState.myName = info.name;
+    mpState.room = info.room || '';
+    if (joinBtn) joinBtn.disabled = false;
+    if (loginOverlay) loginOverlay.hidden = true;
+    if (mpPanel) mpPanel.hidden = false;
+    if (roomLabel) roomLabel.textContent = `房間：${mpState.room || '預設'}`;
+    toastText = `歡迎 ${mpState.myName} 進入房間「${mpState.room || '預設'}」！`;
+    toastTimer = 3.0;
+    MP.move(player.position.x, player.position.z, player.rotation.y);
+    reportProgress();
+  });
+
+  MP.on('players', syncRemotePlayers);
+  MP.on('rank', renderRankBoard);
+  MP.on('chat', appendChatMessage);
+
+  MP.onMessage('emote', (data, from) => {
+    const emoji = String(data?.emoji || '👋').slice(0, 4);
+    const senderName = from?.name || '同學';
+    if (from?.id === mpState.myId) {
+      mpState.myEmote = emoji;
+      mpState.myEmoteUntil = performance.now() + 2600;
+    } else if (from?.id && remotePlayers.has(from.id)) {
+      const rp = remotePlayers.get(from.id);
+      rp.emote = emoji;
+      rp.emoteUntil = performance.now() + 2600;
+    }
+    toastText = `${senderName} 送出 ${emoji}`;
+    toastTimer = 1.8;
+  });
+} else {
+  setLoginStatus('error', '找不到 mp.js，無法連線全班伺服器');
+}
+
+if (loginForm) {
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    showLoginError('');
+    if (!window.MP) {
+      showLoginError('找不到 mp.js，請確認 mp.js 位於專案目錄中。');
+      return;
+    }
+    const rawName = (nicknameInput?.value || '').trim();
+    const cleanName = Array.from(rawName).slice(0, 12).join('');
+    if (!cleanName) {
+      showLoginError('請輸入 1 ~ 12 字的暱稱。');
+      return;
+    }
+    const room = (roomInput?.value || '').trim();
+    mpState.myName = cleanName;
+    setPlayerAvatar(mpState.myLook);
+    if (joinBtn) joinBtn.disabled = true;
+    MP.connect(SERVER_URL, { name: cleanName, look: mpState.myLook, room });
+  });
+}
+
+// ==========================================
 // 11. 每幀更新：update(p, dt, t)
 // ==========================================
 function update(p, dt, t) {
   let kx = 0;
   let ky = 0;
-  if (p.keyIsDown(p.RIGHT_ARROW) || p.keyIsDown(68)) kx += 1;
-  if (p.keyIsDown(p.LEFT_ARROW) || p.keyIsDown(65)) kx -= 1;
-  if (p.keyIsDown(p.UP_ARROW) || p.keyIsDown(87)) ky += 1;
-  if (p.keyIsDown(p.DOWN_ARROW) || p.keyIsDown(83)) ky -= 1;
+  if (!isAnyModalOpen() && !isTypingInInput()) {
+    if (p.keyIsDown(p.RIGHT_ARROW) || p.keyIsDown(68)) kx += 1;
+    if (p.keyIsDown(p.LEFT_ARROW) || p.keyIsDown(65)) kx -= 1;
+    if (p.keyIsDown(p.UP_ARROW) || p.keyIsDown(87)) ky += 1;
+    if (p.keyIsDown(p.DOWN_ARROW) || p.keyIsDown(83)) ky -= 1;
+  }
 
   let mx = 0;
   let mz = 0;
@@ -1119,7 +1715,7 @@ function update(p, dt, t) {
     mx /= len;
     mz /= len;
     moving = 1;
-  } else if (walkTarget) {
+  } else if (walkTarget && !isAnyModalOpen()) {
     const dx = walkTarget.x - player.position.x;
     const dz = walkTarget.z - player.position.z;
     const dist = Math.hypot(dx, dz);
@@ -1149,6 +1745,28 @@ function update(p, dt, t) {
     animateWalk(player, 0, dt);
   }
 
+  // 透過 mp.js 回報自己位置與面向（mp.js 內部自動節流）
+  if (window.MP && MP.joined) {
+    MP.move(player.position.x, player.position.z, player.rotation.y);
+  }
+
+  // 平滑插值更新同房間其他同學的位置、面向與走路動畫
+  for (const rp of remotePlayers.values()) {
+    const dx = rp.targetX - rp.mesh.position.x;
+    const dz = rp.targetZ - rp.mesh.position.z;
+    const dist = Math.hypot(dx, dz);
+    const blend = Math.min(1, dt * 12);
+    rp.mesh.position.x += dx * blend;
+    rp.mesh.position.z += dz * blend;
+
+    let rotDiff = rp.targetR - rp.mesh.rotation.y;
+    while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+    while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+    rp.mesh.rotation.y += rotDiff * blend;
+
+    animateWalk(rp.mesh, dist > 0.04 ? Math.min(1, dist * 2.5) : 0, dt);
+  }
+
   // 更新路人（walkers）
   for (const w of walkers) {
     w.idx = followPath(w.ch, w.path, w.idx, w.speed, dt);
@@ -1168,7 +1786,8 @@ function update(p, dt, t) {
   boat.position.y = -0.68 + Math.sin(t * 2.2) * 0.06;
   boat.rotation.z = Math.sin(t * 1.7) * 0.04;
 
-  // 集章偵測
+  // 集章答題偵測（走近未完成集章點開啟該站題目）
+  let nearAnyStamp = -1;
   for (const s of stamps) {
     const pulse = 1 + Math.sin(t * 4) * 0.06;
     s.ring.scale.setScalar(s.done ? 1 : pulse);
@@ -1176,13 +1795,21 @@ function update(p, dt, t) {
     if (!s.done) {
       const d = Math.hypot(player.position.x - s.x, player.position.z - s.z);
       if (d < 1.3) {
-        s.done = true;
-        s.ringMat.color.setHex(C.green);
-        s.innerMat.color.setHex(C.green);
-        toastText = `完成集章：${s.no} ${s.name}`;
-        toastTimer = 2.6;
+        nearAnyStamp = s.index;
+        if (
+          mpState.joined &&
+          !isAnyModalOpen() &&
+          performance.now() > mpState.quizCooldownUntil &&
+          mpState.lastTriggeredStamp !== s.index
+        ) {
+          mpState.lastTriggeredStamp = s.index;
+          openQuizModal(s.index);
+        }
       }
     }
+  }
+  if (nearAnyStamp === -1) {
+    mpState.lastTriggeredStamp = -1;
   }
 
   // 【延伸挑戰】金幣旋轉與撿取偵測
@@ -1279,6 +1906,52 @@ function drawHUD(p, t) {
     p.text(labelName, rx + 31, sp.y + 0.5);
 
     labelHitboxes.push({ x: rx, y: ry, w: pillW, h: pillH, stamp: s });
+  }
+
+  // 1.5 繪製玩家頭頂暱稱名牌與快捷表情氣泡
+  const nowPerf = performance.now();
+  function drawNameplate(x, z, label, isSelf, lookId, emote) {
+    const sp = projectToScreen(x, 2.25, z, p);
+    if (!sp.visible) return;
+    p.textSize(11.5);
+    p.textStyle(p.BOLD);
+    const tw = p.textWidth(label);
+    const pw = tw + 24;
+    const ph = 22;
+    const rx = sp.x - pw / 2;
+    const ry = sp.y - ph / 2;
+
+    p.noStroke();
+    p.fill(0, 0, 0, 40);
+    p.rect(rx, ry + 2, pw, ph, 11);
+
+    p.fill(isSelf ? 'rgba(43, 47, 54, 0.92)' : 'rgba(255, 255, 255, 0.92)');
+    p.stroke(isSelf ? accentHex : getAvatarPreset(lookId).swatch);
+    p.strokeWeight(1.5);
+    p.rect(rx, ry, pw, ph, 11);
+
+    p.noStroke();
+    p.fill(getAvatarPreset(lookId).swatch);
+    p.circle(rx + 10, sp.y, 8);
+
+    p.fill(isSelf ? '#ffffff' : '#2b2f36');
+    p.textAlign(p.LEFT, p.CENTER);
+    p.text(label, rx + 17, sp.y + 0.5);
+
+    if (emote) {
+      p.textSize(18);
+      p.textAlign(p.CENTER, p.CENTER);
+      p.text(emote, sp.x, ry - 14);
+    }
+  }
+
+  if (mpState.joined && mpState.myName) {
+    const myEmote = nowPerf < mpState.myEmoteUntil ? mpState.myEmote : '';
+    drawNameplate(player.position.x, player.position.z, mpState.myName, true, mpState.myLook, myEmote);
+  }
+  for (const rp of remotePlayers.values()) {
+    const rpEmote = nowPerf < rp.emoteUntil ? rp.emote : '';
+    drawNameplate(rp.mesh.position.x, rp.mesh.position.z, rp.name, false, rp.look, rpEmote);
   }
 
   // 2. 左上角集章卡（自動配合平台數量調整寬度）
@@ -1415,6 +2088,7 @@ new p5((p) => {
   };
 
   p.keyPressed = () => {
+    if (isAnyModalOpen() || isTypingInInput()) return;
     if (p.key === 'n' || p.key === 'N') {
       setNightMode(!isNight);
       toastText = isNight ? '已切換為夜晚模式（路燈亮起）' : '已切換為白天模式';
@@ -1422,7 +2096,10 @@ new p5((p) => {
     }
   };
 
-  p.mousePressed = () => {
+  p.mousePressed = (event) => {
+    if (isAnyModalOpen()) return;
+    if (event && event.target && event.target.tagName !== 'CANVAS') return;
+
     for (const hb of labelHitboxes) {
       if (
         p.mouseX >= hb.x &&
@@ -1451,6 +2128,8 @@ new p5((p) => {
   };
 
   p.mouseWheel = (event) => {
+    if (isAnyModalOpen()) return true;
+    if (event && event.target && event.target.tagName !== 'CANVAS') return true;
     viewSize = THREE.MathUtils.clamp(viewSize + event.delta * 0.015, 14, 44);
     updateCameraFrustum(window.innerWidth, window.innerHeight);
     return false;
